@@ -39,7 +39,7 @@ $('bulkSave').onclick=async()=>{if(!admin||!ready||bulkBusy)return;try{const ids
 
 
 const sifuPlanUrl = "https://1drv.ms/p/c/95b1cc2fa45fc6f3/IQSHCONX-ChiQaVToNlRlUOtAWE7FGnbhyxl46XBATtaB_s";
-const ownerUid = "DEINE_FIREBASE_UID";
+const ownerUid = "ehzqXCUpFfR5dqvMeImWlvPb8RE3";
 const visibilityRef = db.doc('jahresplanerEinstellungen/sichtbarkeit');
 let stopVisibility = null;
 let published = false;
@@ -104,7 +104,7 @@ $('publishCalendar').onchange = async () => {
 auth.onAuthStateChanged(user => {
   if (stopVisibility) stopVisibility();
   stopVisibility = null;
-  admin = user?.uid === ownerUid && ownerUid !== 'DEINE_FIREBASE_UID';
+  admin = user?.uid === ownerUid;
   published = false;
   visibilityReady = false;
   savingVisibility = false;

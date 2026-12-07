@@ -206,7 +206,7 @@ const normalize=r=>{r=(r||'').toLowerCase();
 };
 function splitSchoolsString(str){if(!str)return[];return String(str).split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);}
 async function loadAccessibleSchools(key){
-  const tries=[key,key?.toUpperCase(),key?.charAt(0)?.toUpperCase()+key?.slice(1)?.toLowerCase(),key?.toLowerCase()].filter(Boolean);
+  const tries=[...new Set([key,key?.toUpperCase(),key?.charAt(0)?.toUpperCase()+key?.slice(1)?.toLowerCase(),key?.toLowerCase()].filter(Boolean))];
   for(const k of tries){
     try{
       const snap=await db.collection('Schulen').doc(k).get();
@@ -365,26 +365,20 @@ auth.onAuthStateChanged(async user=>{
   if(!user){location.replace('index.html');return;}
   document.getElementById('app').style.display='block';
 
-  // Anzeigenamen aus Authentication nur einmalig übernehmen, wenn Firestore noch keinen Namen hat.
-  // Bestehende Rollen- und Schulfelder bleiben durch merge unverändert.
-  // Bei fehlenden Schreibrechten läuft die Hauptseite trotzdem normal weiter.
-  const authAnzeigename = (user.displayName || '').trim();
-  if (authAnzeigename) {
-    try {
-      const rollenRef = db.collection('rollen').doc(user.uid);
-      const rollenSnap = await rollenRef.get();
-      if (rollenSnap.exists && !(rollenSnap.data()?.anzeigename || '').trim()) {
-        await rollenRef.set({ anzeigename: authAnzeigename }, { merge: true });
-      }
-    } catch (error) {
-      console.warn('Anzeigename konnte nicht synchronisiert werden:', error);
-    }
-  }
+  const snackBtn=document.getElementById('snackListBtn');
+  snackBtn.onclick=()=>alert('Die Schulzuordnung wird noch geladen. Bitte versuche es gleich erneut.');
 
   let role=(sessionStorage.getItem('role')||'').toLowerCase();
   let school=(sessionStorage.getItem('school')||'').trim();
   if(!role||!school){
-    const p=await db.collection('rollen').doc(user.uid).get();
+    let p;
+    try {
+      p=await db.collection('rollen').doc(user.uid).get();
+    } catch (error) {
+      console.warn('Schulzuordnung konnte nicht geladen werden:', error);
+      snackBtn.onclick=()=>alert('Die Schulzuordnung konnte nicht geladen werden. Bitte lade die Seite neu.');
+      return;
+    }
     if(p.exists){const d=p.data()||{}; role=(d.role||'').toLowerCase(); school=(d.school||'').trim();
       sessionStorage.setItem('role',role); sessionStorage.setItem('school',school);}
   }
@@ -417,12 +411,18 @@ auth.onAuthStateChanged(async user=>{
   const chooseLbl=document.getElementById('chooseSchoolLabel');
   chooseLbl.textContent=(active.toUpperCase()==='MASTER'?'MASTER':active);
 
-  await applyHeaderBySchool(active);
-  await setLink('oneNoteBtn',active,['onenote','OneNote','OneNoteURL']);
-  await setLink('templatesBtn',active,['vorlagen']);
-  await setLink('driveBtn',active,['drive']);
-  await setupCalendarForSchool(active);
-  startTickerListener(active);
+  const openSnackList = chosen => {
+    location.href = `snackliste.html?school=${encodeURIComponent(chosen.toLowerCase())}`;
+  };
+
+  snackBtn.onclick = () => {
+    const chosen = (sessionStorage.getItem('activeSchool') || active).trim();
+    if (chosen && chosen.toUpperCase() !== 'MASTER' && chosen.toLowerCase() !== school.toLowerCase()) {
+      openSnackList(chosen);
+    } else {
+      alert('Die Schulzuordnung wird noch geladen. Bitte versuche es gleich erneut.');
+    }
+  };
 
   const upper=(school||'').toUpperCase();
   let list=[],showChooser=false;
@@ -440,7 +440,6 @@ auth.onAuthStateChanged(async user=>{
   chooseBtn.onclick=()=>{ if(showChooser){ showSchoolChooser(list, upper, school, active); } };
 
   // 🚦 Snackliste-Guard: erst öffnen, wenn konkrete Schule gewählt ist
-  const snackBtn=document.getElementById('snackListBtn');
   snackBtn.onclick=()=>{
     const base=(sessionStorage.getItem('school')||school||'').trim();
     const chosen=(sessionStorage.getItem('activeSchool')||active||'').trim();
@@ -454,8 +453,7 @@ auth.onAuthStateChanged(async user=>{
       showSchoolChooser(list, upper, base, chosen || ''); // Dialog anzeigen
       return;
     }
-    // Alles gut: mit gewählter Schule weiter
-    location.href = `snackliste.html?school=${encodeURIComponent(chosen.toLowerCase())}`;
+    openSnackList(chosen);
   };
 
   // 🏫 Schulübersicht abhängig von aktiver Schule öffnen
@@ -493,6 +491,32 @@ auth.onAuthStateChanged(async user=>{
       const target = `${folder}/checkliste/checkliste.html`;
       location.href = target;
     };
+  }
+
+  // Anzeigenamen aus Authentication nur einmalig übernehmen, wenn Firestore noch keinen Namen hat.
+  // Bestehende Rollen- und Schulfelder bleiben durch merge unverändert.
+  // Bei fehlenden Schreibrechten läuft die Hauptseite trotzdem normal weiter.
+  const authAnzeigename = (user.displayName || '').trim();
+  if (authAnzeigename) {
+    try {
+      const rollenRef = db.collection('rollen').doc(user.uid);
+      const rollenSnap = await rollenRef.get();
+      if (rollenSnap.exists && !(rollenSnap.data()?.anzeigename || '').trim()) {
+        await rollenRef.set({ anzeigename: authAnzeigename }, { merge: true });
+      }
+    } catch (error) {
+      console.warn('Anzeigename konnte nicht synchronisiert werden:', error);
+    }
+  }
+
+  const currentSchool=(sessionStorage.getItem('activeSchool')||active).trim();
+  if (currentSchool.toLowerCase() === active.toLowerCase()) {
+    await applyHeaderBySchool(active);
+    await setLink('oneNoteBtn',active,['onenote','OneNote','OneNoteURL']);
+    await setLink('templatesBtn',active,['vorlagen']);
+    await setLink('driveBtn',active,['drive']);
+    await setupCalendarForSchool(active);
+    startTickerListener(active);
   }
 
   try{
